@@ -1,0 +1,958 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Coqlands</title>
+<script src="https://cdn.jsdelivr.net/npm/@esotericsoftware/spine-canvas@4.2.120/dist/iife/spine-canvas.min.js"></script>
+<style>
+  :root { --ink: #fbf7ee; --muted: rgba(251,247,238,.65); --gold: #ffd76a; --line: rgba(251,247,238,.14); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101820; color: var(--ink);
+    font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+  canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); font-size: 14px; margin: 0; }
+
+  #hud { position: fixed; left: 18px; right: 18px; top: 14px; display: flex; justify-content: space-between;
+    pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+  #place { font-size: 24px; font-weight: 600; }
+  #progress { font-size: 16px; text-align: right; }
+  #help { position: fixed; left: 18px; bottom: 12px; font: 13px system-ui, sans-serif; opacity: .85;
+    text-shadow: 0 1px 4px rgba(0,0,0,.7); pointer-events: none; }
+  #credit { position: fixed; right: 18px; bottom: 12px; font: 11px system-ui, sans-serif; opacity: .7;
+    text-shadow: 0 1px 4px rgba(0,0,0,.7); pointer-events: none; }
+  #toast { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); padding: 8px 18px;
+    background: rgba(12,18,26,.75); border-radius: 999px; font-size: 16px; opacity: 0;
+    transition: opacity .35s ease; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+
+  #select { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(300px, 360px) 1fr;
+    background: radial-gradient(ellipse at 30% 10%, #2e3d5c 0%, #141d30 65%, #0b1020 100%); }
+  #stage { overflow: auto; padding: 26px 22px; display: flex; flex-direction: column; align-items: center;
+    gap: 12px; border-right: 1px solid var(--line); text-align: center; }
+  #stage h2 { margin: 0; font-size: 30px; font-weight: 500; }
+  #pv-canvas { width: 300px; height: 300px; background: radial-gradient(circle at 50% 60%, rgba(255,255,255,.12), transparent 70%);
+    border-radius: 16px; }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .trait-box { min-width: 170px; }
+  #pv-trait { font-size: 17px; }
+  button, select { font: inherit; color: inherit; }
+  button { padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(251,247,238,.35);
+    background: rgba(255,255,255,.07); cursor: pointer; font-size: 15px; }
+  button:hover, button:focus-visible, select:focus-visible { background: rgba(255,255,255,.2); outline: none; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--gold); color: #1d1a10; border-color: transparent; font-weight: 600; padding: 10px 26px; font-size: 17px; }
+  select { padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.08); border: 1px solid var(--line); font-size: 15px; }
+  select option { background: #1b2540; }
+  label { font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+
+  #list-wrap { display: flex; flex-direction: column; min-height: 0; }
+  #list-wrap header { padding: 24px 28px 4px; }
+  #list-wrap h1 { margin: 0; font-size: clamp(34px, 5vw, 56px); font-weight: 500; letter-spacing: -.01em; }
+  #list { overflow: auto; padding: 14px 28px 28px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px; align-content: start; flex: 1; min-height: 0; }
+  .card { cursor: pointer; border-radius: 14px; padding: 8px 8px 10px; background: rgba(255,255,255,.05);
+    border: 1px solid transparent; color: inherit; text-align: center; }
+  .card:hover { background: rgba(255,255,255,.12); }
+  .card.sel { border-color: var(--gold); background: rgba(255,215,106,.12); }
+  .card canvas { width: 100%; height: auto; display: block; }
+  .card .name { font-size: 14px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .series { font: 11px system-ui, sans-serif; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    #select { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    #stage { border-right: 0; border-bottom: 1px solid var(--line); max-height: 52vh; padding: 14px; }
+    #pv-canvas { width: 200px; height: 200px; }
+    #list-wrap header { padding: 14px 18px 0; }
+    #list { padding: 10px 18px 20px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game" class="hidden"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="place"></div>
+  <div id="progress"></div>
+</div>
+<div id="toast"></div>
+<div id="help" class="hidden">WASD or arrows to walk · Shift to run · Walk up to a coq to learn its trait · Touch: hold to steer</div>
+<div id="credit" class="hidden">Contains assets © Chikn. Used under licence. https://chikn.farm</div>
+
+<div id="select">
+  <section id="stage">
+    <h2 id="pv-name">Loading</h2>
+    <canvas id="pv-canvas"></canvas>
+    <div class="row">
+      <button id="body-prev" type="button" aria-label="Previous character">‹</button>
+      <span id="pv-body-count" class="muted"></span>
+      <button id="body-next" type="button" aria-label="Next character">›</button>
+    </div>
+    <div class="row trait-box">
+      <button id="trait-prev" type="button" aria-label="Previous trait">‹</button>
+      <div>
+        <div id="pv-trait">No trait</div>
+        <p id="pv-trait-count" class="muted"></p>
+      </div>
+      <button id="trait-next" type="button" aria-label="Next trait">›</button>
+    </div>
+    <div class="row">
+      <button id="trait-rand" type="button">Random trait</button>
+      <button id="body-rand" type="button">Random character</button>
+    </div>
+    <label>Animation
+      <select id="anim" aria-label="Animation"></select>
+    </label>
+    <button id="start" class="primary" type="button" disabled>Start journey</button>
+    <p id="select-status" class="muted"></p>
+  </section>
+
+  <section id="list-wrap">
+    <header>
+      <h1>Coqlands</h1>
+      <p id="status" class="muted">Loading every Chikn and Roostr…</p>
+    </header>
+    <div id="list" role="list"></div>
+  </section>
+</div>
+
+<script>
+// ---------- constants ----------
+const BASE = 'https://assets.chikn.farm/v1/';
+const HIDES = { 'Tail.Special': 'Tail', 'Front.Leg.Foot.Special': 'Front.Leg.Foot',
+                'Back.Leg.Foot.Special': 'Back.Leg.Foot', 'Head.Special': 'Head.Comb' };
+const WORLD = 7000, CELL = 700, NCELL = Math.floor(WORLD / CELL), TILE = 48;
+const COQ_PX = 110, COQ_H = 1600;          // on-screen coq height in world units, and Spine's native height
+const WALK = 200, RUN = 420, NPC_WALK = 55, COLLECT_R = 90, ACT_ON = 1100, ACT_OFF = 1700, SPAWN_CLEAR = 260;
+const SPAWN = { x: WORLD / 2, y: WORLD / 2 };
+
+const ROOFS = ['gable', 'hip', 'dome', 'pagoda', 'flat'];
+const WALLS = ['#f4e6c8', '#e8d6b0', '#cfe3e8', '#f2c7b8', '#d9e8c4', '#e6d0e8', '#f7efe0'];
+const ROOFCOL = ['#b4533d', '#3d6a8a', '#6b4a7a', '#3e7a5a', '#8a6a3a', '#8e3b4a', '#4a5a8a'];
+const DOORS = ['#5a3a22', '#2e4a5e', '#7a2e3a', '#2f5a3a'];
+
+const BIOMES = [
+  { name: 'Dew Meadow',  ground: '#7fb86a', alt: '#72ad5f', water: '#4f9bd0', leaf: '#4f8f45', trunk: '#6b4a2e', decor: 'trees' },
+  { name: 'Salt Flats',  ground: '#e6c08f', alt: '#dcb07f', water: '#3d8fb8', leaf: '#5f8a55', trunk: '#8a6a4a', decor: 'cacti' },
+  { name: 'Glass Pines', ground: '#a9c9c4', alt: '#9bbdb7', water: '#6fb6d6', leaf: '#3f7f74', trunk: '#5a4a3a', decor: 'pines' },
+  { name: 'Ember Rift',  ground: '#5a3a3f', alt: '#4e3136', water: '#e0622f', leaf: '#ff7a3d', trunk: '#2c1520', decor: 'crystals' },
+  { name: 'Reed Lagoon', ground: '#9fc68a', alt: '#8fba7b', water: '#3f8fa8', leaf: '#8fd49a', trunk: '#5a4a3a', decor: 'reeds' },
+];
+
+// ---------- state ----------
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+let W = 0, H = 0, ZOOM = 1;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let gameRenderer = null;
+const series = {};
+const ALL = [];                 // every body, interleaved across both series
+let totalTraits = 0;
+let player = null, npcs = [];
+const found = new Set();
+const cellCache = new Map();
+const keys = new Set();
+let camX = 0, camY = 0, time = 0, last = 0, running = false, nightLevel = 0;
+let touchVec = null, playerToken = 0, previewToken = 0;
+const sel = { idx: 0, traitIdx: 0 };   // traitIdx 0 = no trait, n = traits[n-1]
+let cards = [];
+const pv = { built: null };
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const hash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const prettyTrait = t => t.replace(/^(chikn|roostr)_/, '').replace(/_/g, ' ');
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+const setStatus = msg => { $('status').textContent = msg; };
+
+function showToast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ZOOM = clamp(H / 640, 0.9, 1.5);
+}
+
+// ---------- world noise and terrain ----------
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const a = hash(xi * 57.3 + yi * 131.7), b = hash((xi + 1) * 57.3 + yi * 131.7);
+  const c = hash(xi * 57.3 + (yi + 1) * 131.7), d = hash((xi + 1) * 57.3 + (yi + 1) * 131.7);
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const biomeAt = (x, y) => BIOMES[clamp(Math.floor(vnoise(x / 1100 + 31, y / 1100 + 7) * 5), 0, 4)];
+
+function isWater(x, y) {
+  if (dist(x, y, SPAWN.x, SPAWN.y) < SPAWN_CLEAR) return false;
+  return vnoise(x / 240 + 9, y / 240 + 3) > 0.74;
+}
+
+// ---------- houses ----------
+function makeHouse(x, y, seed) {
+  const r = k => hash(seed + k * 31.7);
+  const w = 92 + r(1) * 70;
+  return {
+    x, y, w, d: 26 + r(11) * 12,
+    look: {
+      type: ROOFS[Math.floor(r(4) * ROOFS.length)],
+      wall: WALLS[Math.floor(r(5) * WALLS.length)],
+      roof: ROOFCOL[Math.floor(r(6) * ROOFCOL.length)],
+      door: DOORS[Math.floor(r(7) * DOORS.length)],
+      wh: 56 + r(2) * 44,
+      rh: 34 + r(3) * 30,
+      wide: w > 135,
+      chimney: r(8) < 0.4,
+      awning: r(9) < 0.35,
+      flowers: r(10) < 0.5,
+    },
+  };
+}
+
+const NO_HOUSES = [];
+function housesInCell(cx, cy) {
+  if (cx < 0 || cy < 0 || cx >= NCELL || cy >= NCELL) return NO_HOUSES;
+  const key = cx * 100 + cy;
+  if (cellCache.has(key)) return cellCache.get(key);
+  const list = [];
+  const seed = cx * 1009 + cy * 7919 + 1;
+  if (hash(seed) > 0.38) {
+    const x = cx * CELL + CELL / 2 + (hash(seed + 1) - 0.5) * (CELL - 260);
+    const y = cy * CELL + CELL / 2 + (hash(seed + 2) - 0.5) * (CELL - 260) + 40;
+    const h = makeHouse(x, y, seed);
+    const corners = [[x - h.w / 2, y], [x + h.w / 2, y], [x, y - h.d], [x, y]];
+    if (dist(x, y, SPAWN.x, SPAWN.y) > SPAWN_CLEAR && !corners.some(([px, py]) => isWater(px, py))) list.push(h);
+  }
+  cellCache.set(key, list);
+  return list;
+}
+
+function blockedAt(x, y, r) {
+  if (x < r || y < r || x > WORLD - r || y > WORLD - r) return true;
+  if (isWater(x, y)) return true;
+  const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    for (const h of housesInCell(cx + i, cy + j)) {
+      if (x > h.x - h.w / 2 - r && x < h.x + h.w / 2 + r && y > h.y - h.d - r && y < h.y + r) return true;
+    }
+  }
+  return false;
+}
+
+function moveActor(a, dx, dy, r) {
+  if (dx && !blockedAt(a.x + dx, a.y, r)) a.x += dx;
+  if (dy && !blockedAt(a.x, a.y + dy, r)) a.y += dy;
+}
+
+function findFree(x, y) {
+  for (let rad = 0; rad <= 400; rad += 20) {
+    for (let k = 0; k < 16; k++) {
+      const px = x + Math.cos(k * Math.PI / 8) * rad, py = y + Math.sin(k * Math.PI / 8) * rad;
+      if (!blockedAt(px, py, 10)) return { x: px, y: py };
+    }
+  }
+  return { x, y };
+}
+
+// ---------- decor (trees, cacti, pines, crystals, reeds) ----------
+function decorAt(gx, gy) {
+  const cx = gx * TILE + TILE / 2, cy = gy * TILE + TILE / 2;
+  if (isWater(cx, cy) || hash(gx * 31 + gy * 17 + 5) < 0.93) return null;
+  return { x: cx, y: gy * TILE + TILE - 4, v: hash(gx * 5 + gy * 3 + 1), b: biomeAt(cx, cy) };
+}
+
+function drawDecor(d, t) {
+  const s = 0.8 + d.v * 0.5, b = d.b;
+  ctx.save();
+  ctx.translate(d.x, d.y);
+  switch (b.decor) {
+    case 'trees':
+      ctx.fillStyle = b.trunk; ctx.fillRect(-3 * s, -16 * s, 6 * s, 16 * s);
+      ctx.fillStyle = b.leaf; ctx.beginPath(); ctx.arc(0, -26 * s, 16 * s, 0, Math.PI * 2); ctx.fill();
+      break;
+    case 'cacti':
+      ctx.fillStyle = b.leaf; ctx.fillRect(-4 * s, -28 * s, 8 * s, 28 * s);
+      ctx.fillRect(-11 * s, -18 * s, 8 * s, 5 * s); ctx.fillRect(-11 * s, -26 * s, 4 * s, 12 * s);
+      ctx.fillRect(4 * s, -14 * s, 8 * s, 5 * s); ctx.fillRect(8 * s, -22 * s, 4 * s, 12 * s);
+      break;
+    case 'pines':
+      ctx.fillStyle = b.leaf;
+      for (let i = 0; i < 3; i++) {
+        const w = (16 - i * 4) * s, y = (-8 - i * 9) * s;
+        ctx.beginPath(); ctx.moveTo(-w, y); ctx.lineTo(w, y); ctx.lineTo(0, y - 13 * s); ctx.closePath(); ctx.fill();
+      }
+      break;
+    case 'crystals':
+      ctx.fillStyle = b.leaf;
+      ctx.beginPath(); ctx.moveTo(-8 * s, 0); ctx.lineTo(-2 * s, -26 * s); ctx.lineTo(4 * s, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffc2e0';
+      ctx.beginPath(); ctx.moveTo(2 * s, 0); ctx.lineTo(9 * s, -16 * s); ctx.lineTo(13 * s, 0); ctx.closePath(); ctx.fill();
+      break;
+    case 'reeds':
+      ctx.strokeStyle = b.leaf; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * 3.5 * s, sway = Math.sin(t * 1.3 + d.v * 10 + i) * 3;
+        ctx.beginPath(); ctx.moveTo(x, 0);
+        ctx.quadraticCurveTo(x + sway * 0.4, -18 * s, x + sway, -(24 + i * 3) * s);
+        ctx.stroke();
+      }
+      break;
+  }
+  ctx.restore();
+}
+
+// ---------- houses drawing ----------
+function drawHouse(h) {
+  const { w, d, look: L } = h;
+  const wh = L.wh, rh = L.rh, top = -wh;
+  ctx.save();
+  ctx.translate(h.x, h.y);
+
+  ctx.fillStyle = 'rgba(0,0,0,.22)';
+  ctx.beginPath(); ctx.ellipse(0, -2, w / 2 + 10, d * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = L.wall;
+  ctx.fillRect(-w / 2, top, w, wh);
+  ctx.fillStyle = 'rgba(0,0,0,.08)';
+  ctx.fillRect(-w / 2, top + wh * 0.75, w, wh * 0.25);
+
+  ctx.fillStyle = L.roof;
+  switch (L.type) {
+    case 'gable':
+      ctx.beginPath(); ctx.moveTo(-w / 2 - 8, top); ctx.lineTo(0, top - rh); ctx.lineTo(w / 2 + 8, top); ctx.closePath(); ctx.fill();
+      break;
+    case 'hip':
+      ctx.beginPath(); ctx.moveTo(-w / 2 - 8, top); ctx.lineTo(-w / 2 + 16, top - rh);
+      ctx.lineTo(w / 2 - 16, top - rh); ctx.lineTo(w / 2 + 8, top); ctx.closePath(); ctx.fill();
+      break;
+    case 'dome':
+      ctx.beginPath(); ctx.ellipse(0, top, w / 2 + 6, rh, 0, Math.PI, 0); ctx.fill();
+      break;
+    case 'pagoda':
+      for (let i = 0; i < 3; i++) {
+        const y = top - i * rh * 0.42, ww = w / 2 + 10 - i * 12;
+        ctx.beginPath(); ctx.moveTo(-ww, y); ctx.lineTo(ww, y); ctx.lineTo(ww - 8, y - rh * 0.36);
+        ctx.lineTo(-ww + 8, y - rh * 0.36); ctx.closePath(); ctx.fill();
+      }
+      break;
+    case 'flat':
+      ctx.fillRect(-w / 2 - 6, top - 10, w + 12, 10);
+      ctx.fillStyle = '#5f9a4a';
+      for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.arc(i * (w / 7), top - 12, 9, 0, Math.PI * 2); ctx.fill(); }
+      break;
+  }
+  ctx.fillStyle = 'rgba(0,0,0,.15)';
+  ctx.fillRect(-w / 2 - 8, top - 2, w + 16, 3);
+
+  if (L.chimney && (L.type === 'gable' || L.type === 'hip')) {
+    ctx.fillStyle = '#7a4a3a';
+    ctx.fillRect(w / 4, top - rh * 0.9, 12, rh * 0.7);
+  }
+
+  // windows (lit at night)
+  const glass = nightLevel > 0.5 ? '#ffd873' : '#9fd3ef';
+  const wx = L.wide ? 0.36 : 0.3;
+  for (const s of [-wx, wx]) {
+    const x = s * w;
+    ctx.fillStyle = '#fbf7ee'; ctx.fillRect(x - 9, top + wh * 0.3 - 2, 18, 20);
+    ctx.fillStyle = glass;     ctx.fillRect(x - 7, top + wh * 0.3, 14, 16);
+    ctx.fillStyle = '#fbf7ee'; ctx.fillRect(x - 0.5, top + wh * 0.3, 1, 16);
+    if (L.flowers) {
+      ctx.fillStyle = '#e96fa0';
+      for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.arc(x + k * 3.5, top + wh * 0.3 + 20, 1.6, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+
+  // door
+  ctx.fillStyle = L.door; ctx.fillRect(-8, -30, 16, 30);
+  ctx.fillStyle = '#ffd76a'; ctx.beginPath(); ctx.arc(4, -15, 1.4, 0, Math.PI * 2); ctx.fill();
+
+  // awning over the door
+  if (L.awning) {
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? '#f6e27a' : L.roof;
+      ctx.fillRect(-14 + i * 7, -40, 7, 6);
+    }
+  }
+  ctx.restore();
+}
+
+// ---------- Spine loading ----------
+async function fetchText(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('Could not load ' + url);
+  return r.text();
+}
+
+async function loadSeries(name) {
+  if (series[name]) return series[name];
+  const [atlasText, jsonText] = await Promise.all([
+    fetchText(`${BASE}${name}/${name}.atlas`),
+    fetchText(`${BASE}${name}/${name}.json`),
+  ]);
+  const atlas = new spine.TextureAtlas(atlasText);
+  const data = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas)).readSkeletonData(jsonText);
+  const bodies = [], traits = [];
+  for (const s of data.skins) {
+    if (s.name.startsWith('trait/')) traits.push(s.name.slice(6));
+    else if (s.name !== 'default') bodies.push(s.name);
+  }
+  series[name] = {
+    name, data, bodies, traits,
+    animations: data.animations.map(a => a.name),
+    animData: new spine.AnimationStateData(data),
+    textures: new Map(),
+  };
+  return series[name];
+}
+
+function ensurePage(s, page) {
+  if (!s.textures.has(page)) {
+    s.textures.set(page, new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => { page.setTexture(new spine.CanvasTexture(img)); resolve(); };
+      img.onerror = () => reject(new Error('texture ' + page.name));
+      img.src = `${BASE}${s.name}/${page.name}`;
+    }));
+  }
+  return s.textures.get(page);
+}
+
+async function buildCoq(s, body, traitName) {
+  const skin = new spine.Skin('coq');
+  const bodySkin = s.data.findSkin(body);
+  if (bodySkin) skin.addSkin(bodySkin);
+  if (traitName) {
+    const t = s.data.findSkin('trait/' + traitName);
+    if (t) skin.addSkin(t);
+  }
+  for (const [special, base] of Object.entries(HIDES)) {
+    const sSlot = s.data.findSlot(special), bSlot = s.data.findSlot(base);
+    if (sSlot && bSlot && skin.getAttachment(sSlot.index, special)) skin.removeAttachment(bSlot.index, base);
+  }
+  const pages = new Set();
+  for (const e of skin.getAttachments()) if (e.attachment.region) pages.add(e.attachment.region.page);
+  await Promise.all([...pages].map(p => ensurePage(s, p)));
+
+  const skeleton = new spine.Skeleton(s.data);
+  skeleton.setSkin(skin);
+  skeleton.setSlotsToSetupPose();
+  const state = new spine.AnimationState(s.animData);
+  state.setAnimation(0, 'Idle', true);
+  return { skeleton, state };
+}
+
+// ---------- roaming coqs ----------
+function makeNpcs() {
+  const cs = series.chikn, rs = series.roostr;
+  const pool = [];
+  const max = Math.max(cs.bodies.length, rs.bodies.length);
+  for (let i = 0; i < max; i++) {
+    if (cs.bodies[i]) pool.push({ series: 'chikn', body: cs.bodies[i] });
+    if (rs.bodies[i]) pool.push({ series: 'roostr', body: rs.bodies[i] });
+  }
+  let count = 0;
+  for (const s of [cs, rs]) count = Math.max(count, Math.ceil(s.traits.length * pool.length / s.bodies.length) + 2);
+
+  const cursor = { chikn: 0, roostr: 0 };
+  const list = [];
+  for (let k = 0; k < count; k++) {
+    const entry = pool[k % pool.length];
+    const s = series[entry.series];
+    const trait = s.traits[cursor[entry.series]++ % s.traits.length];
+
+    let hx = WORLD / 2, hy = WORLD / 2;
+    for (let t = 0; t < 40; t++) {
+      hx = hash(k * 7.3 + t * 3.1 + 1) * WORLD;
+      hy = hash(k * 11.7 + t * 5.9 + 2) * WORLD;
+      if (!blockedAt(hx, hy, 14)) break;
+    }
+    list.push({
+      series: entry.series, body: entry.body, trait,
+      hx, hy, x: hx, y: hy, tx: hx, ty: hy, dir: 1,
+      action: '', oneShot: false, built: null, busy: false, failed: false,
+      collected: false, timer: hash(k + 9) * 3,
+    });
+  }
+  return list;
+}
+
+function setAction(a, name, loop) {
+  a.action = name;
+  a.oneShot = !loop;
+  a.built.state.setAnimation(0, name, loop);
+}
+
+async function ensureBuilt(a) {
+  if (a.busy || a.built || a.failed) return;
+  a.busy = true;
+  try {
+    a.built = await buildCoq(series[a.series], a.body, a.trait);
+    a.action = '';
+  } catch (e) {
+    a.failed = true;
+    console.warn('Could not build', a.series, a.body, a.trait, e);
+  } finally {
+    a.busy = false;
+  }
+}
+
+function pickAction(a) {
+  const r = Math.random();
+  if (r < 0.45) {
+    a.tx = clamp(a.hx + (Math.random() * 2 - 1) * 200, 60, WORLD - 60);
+    a.ty = clamp(a.hy + (Math.random() * 2 - 1) * 200, 60, WORLD - 60);
+    if (blockedAt(a.tx, a.ty, 10)) { setAction(a, 'Idle', true); a.timer = 1.5; return; }
+    setAction(a, 'Walk', true);
+    a.timer = 3 + Math.random() * 3;
+  } else if (r < 0.7) {
+    setAction(a, 'Idle', true); a.timer = 2 + Math.random() * 2;
+  } else if (r < 0.82) {
+    setAction(a, 'Peck', false); a.timer = 1.5;
+  } else if (r < 0.94) {
+    setAction(a, 'Hop', false); a.timer = 1.5;
+  } else {
+    setAction(a, 'Flap', true); a.timer = 1.5;
+  }
+}
+
+function collect(a) {
+  a.collected = true;
+  setAction(a, 'Victory', false);
+  const key = a.series + ':' + a.trait;
+  if (found.has(key)) return;
+  found.add(key);
+  const name = prettyTrait(a.trait);
+  if (a.series === player.series) {
+    showToast(`Found ${name}. Now wearing it.`);
+    equipTrait(a.trait);
+  } else {
+    showToast(`Found ${name} (${cap(a.series)} trait)`);
+  }
+}
+
+async function equipTrait(trait) {
+  player.trait = trait;
+  const token = ++playerToken;
+  try {
+    const built = await buildCoq(series[player.series], player.body, trait);
+    if (token !== playerToken) return;
+    player.built = built;
+    player.action = '';
+  } catch (e) { console.warn(e); }
+}
+
+// ---------- game update ----------
+function update(dt) {
+  time += dt;
+  const p = player;
+
+  let ix = 0, iy = 0;
+  if (keys.has('ArrowLeft') || keys.has('a') || keys.has('A')) ix -= 1;
+  if (keys.has('ArrowRight') || keys.has('d') || keys.has('D')) ix += 1;
+  if (keys.has('ArrowUp') || keys.has('w') || keys.has('W')) iy -= 1;
+  if (keys.has('ArrowDown') || keys.has('s') || keys.has('S')) iy += 1;
+  if (touchVec) { ix = touchVec.x; iy = touchVec.y; }
+
+  const len = Math.hypot(ix, iy);
+  const moving = len > 0.05;
+  const run = keys.has('Shift');
+  const speed = run ? RUN : WALK;
+  if (moving) {
+    const k = Math.min(1, len) / len * speed * dt;
+    moveActor(p, ix * k, iy * k, 10);
+    if (Math.abs(ix) > 0.1) p.dir = ix < 0 ? -1 : 1;
+  }
+
+  if (p.built) {
+    const want = !moving ? 'Idle' : run ? 'Run_Fast' : 'Walk';
+    if (p.action !== want) setAction(p, want, true);
+    p.built.state.update(dt);
+    p.built.state.apply(p.built.skeleton);
+    p.built.skeleton.updateWorldTransform(spine.Physics.update);
+  }
+
+  camX += (p.x - camX) * Math.min(1, dt * 8);
+  camY += (p.y - camY) * Math.min(1, dt * 8);
+
+  for (const a of npcs) {
+    const d = dist(a.x, a.y, p.x, p.y);
+    if (!a.built) {
+      if (d < ACT_ON && !a.failed) ensureBuilt(a);
+      continue;
+    }
+    if (d > ACT_OFF && !a.busy) { a.built = null; continue; }
+
+    if (a.action === '') setAction(a, 'Idle', true);
+    const cur = a.built.state.getCurrent(0);
+    if (a.oneShot && (!cur || cur.isComplete())) setAction(a, 'Idle', true);
+
+    if (a.action === 'Walk') {
+      const dx = a.tx - a.x, dy = a.ty - a.y, dd = Math.hypot(dx, dy);
+      if (dd < 6) {
+        setAction(a, 'Idle', true); a.timer = 1.5;
+      } else {
+        const bx = a.x, by = a.y;
+        moveActor(a, dx / dd * NPC_WALK * dt, dy / dd * NPC_WALK * dt, 10);
+        if (Math.abs(dx) > 0.2) a.dir = dx < 0 ? -1 : 1;
+        if (Math.hypot(a.x - bx, a.y - by) < 0.01) { setAction(a, 'Idle', true); a.timer = 1.5; }
+      }
+    }
+    a.timer -= dt;
+    if (a.timer <= 0 && !a.oneShot) pickAction(a);
+
+    if (!a.collected && d < COLLECT_R) collect(a);
+
+    a.built.state.update(dt);
+    a.built.state.apply(a.built.skeleton);
+    a.built.skeleton.updateWorldTransform(spine.Physics.update);
+  }
+
+  $('place').textContent = biomeAt(p.x, p.y).name;
+  $('progress').textContent = `${found.size} / ${totalTraits} traits found`;
+}
+
+// ---------- game draw ----------
+function drawShadow(x, y, r) {
+  ctx.fillStyle = 'rgba(0,0,0,.2)';
+  ctx.beginPath(); ctx.ellipse(x, y, COQ_PX * 0.22, COQ_PX * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawActor(a) {
+  if (!a.built) return;
+  drawShadow(a.x, a.y);
+  ctx.save();
+  ctx.translate(a.x, a.y);
+  const s = COQ_PX / COQ_H;
+  ctx.scale(s * a.dir, -s);
+  gameRenderer.draw(a.built.skeleton);
+  ctx.restore();
+}
+
+function draw() {
+  const z = ZOOM;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1b2a22';
+  ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(DPR * z, 0, 0, DPR * z, (W / 2 - camX * z) * DPR, (H / 2 - camY * z) * DPR);
+
+  const halfW = W / (2 * z) + 120, halfH = H / (2 * z) + 120;
+  const vx0 = camX - halfW, vx1 = camX + halfW, vy0 = camY - halfH, vy1 = camY + halfH;
+  const gx0 = Math.max(0, Math.floor(vx0 / TILE)), gx1 = Math.min(Math.floor(WORLD / TILE) - 1, Math.floor(vx1 / TILE));
+  const gy0 = Math.max(0, Math.floor(vy0 / TILE)), gy1 = Math.min(Math.floor(WORLD / TILE) - 1, Math.floor(vy1 / TILE));
+
+  // ground
+  for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) {
+    const cx = gx * TILE + TILE / 2, cy = gy * TILE + TILE / 2;
+    const water = isWater(cx, cy), b = biomeAt(cx, cy);
+    ctx.fillStyle = water ? b.water : (hash(gx * 13 + gy * 7) > 0.5 ? b.ground : b.alt);
+    ctx.fillRect(gx * TILE, gy * TILE, TILE + 1, TILE + 1);
+    if (water && hash(gx * 3 + gy * 11) > 0.6) {
+      ctx.fillStyle = 'rgba(255,255,255,.18)';
+      ctx.fillRect(gx * TILE + 10, gy * TILE + 14, 14, 3);
+    }
+  }
+
+  // things that get depth-sorted: houses, decor, coqs
+  const items = [];
+  for (let cx = Math.floor(vx0 / CELL) - 1; cx <= Math.floor(vx1 / CELL) + 1; cx++)
+    for (let cy = Math.floor(vy0 / CELL) - 1; cy <= Math.floor(vy1 / CELL) + 1; cy++)
+      for (const h of housesInCell(cx, cy)) items.push({ y: h.y, k: 0, h });
+
+  for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) {
+    const d = decorAt(gx, gy);
+    if (d) items.push({ y: d.y, k: 1, d });
+  }
+
+  for (const a of npcs) {
+    if (a.built && a.x > vx0 && a.x < vx1 && a.y > vy0 && a.y < vy1) items.push({ y: a.y, k: 2, a });
+  }
+  items.push({ y: player.y, k: 2, a: player });
+
+  items.sort((p, q) => p.y - q.y);
+  for (const it of items) {
+    if (it.k === 0) drawHouse(it.h);
+    else if (it.k === 1) drawDecor(it.d, time);
+    else drawActor(it.a);
+  }
+
+  // night tint in screen space
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (nightLevel > 0.02) {
+    ctx.fillStyle = `rgba(10,14,40,${nightLevel * 0.5})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ---------- character select ----------
+function makeViewer(cv, cssW, cssH) {
+  cv.width = cssW * DPR; cv.height = cssH * DPR;
+  const c = cv.getContext('2d');
+  return { canvas: cv, ctx: c, renderer: new spine.SkeletonRenderer(c), built: null };
+}
+
+function drawViewer(v, dt) {
+  if (!v.built) return;
+  const b = v.built;
+  b.state.update(dt);
+  b.state.apply(b.skeleton);
+  b.skeleton.updateWorldTransform(spine.Physics.update);
+  const c = v.ctx, cw = v.canvas.width, ch = v.canvas.height;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, cw, ch);
+  const s = ch * 0.8 / COQ_H;
+  c.setTransform(s, 0, 0, -s, cw / 2, ch * 0.9);
+  v.renderer.draw(b.skeleton);
+}
+
+function currentEntry() { return ALL[sel.idx]; }
+function traitList(e) { return series[e.series].traits; }
+function currentTrait() {
+  const e = currentEntry();
+  return sel.traitIdx === 0 ? null : traitList(e)[sel.traitIdx - 1];
+}
+
+function updateLabels() {
+  const e = currentEntry(), t = currentTrait();
+  $('pv-name').textContent = `${cap(e.series)} · ${e.body}`;
+  $('pv-trait').textContent = t ? prettyTrait(t) : 'No trait';
+  $('pv-trait-count').textContent = sel.traitIdx
+    ? `${sel.traitIdx} of ${traitList(e).length}`
+    : `${traitList(e).length} traits to find`;
+  $('pv-body-count').textContent = `${sel.idx + 1} of ${ALL.length}`;
+}
+
+function fillAnimations(seriesName, keep) {
+  const select = $('anim');
+  const names = series[seriesName].animations;
+  select.innerHTML = '';
+  for (const n of names) {
+    const o = document.createElement('option');
+    o.value = n; o.textContent = n;
+    select.appendChild(o);
+  }
+  select.value = names.includes(keep) ? keep : 'Idle';
+}
+
+async function refreshPreview() {
+  const token = ++previewToken;
+  updateLabels();
+  const e = currentEntry();
+  $('start').disabled = true;
+  try {
+    const built = await buildCoq(series[e.series], e.body, currentTrait());
+    if (token !== previewToken) return;
+    pv.built = built;
+    pv.built.state.setAnimation(0, $('anim').value, true);
+    $('start').disabled = false;
+    $('select-status').textContent = '';
+  } catch (err) {
+    if (token === previewToken) $('select-status').textContent = 'Could not load this character: ' + err.message;
+  }
+}
+
+function markCards() {
+  cards.forEach(c => c.el.classList.toggle('sel', c.i === sel.idx));
+}
+
+function selectIndex(i) {
+  sel.idx = (i + ALL.length) % ALL.length;
+  sel.traitIdx = 0;
+  markCards();
+  fillAnimations(ALL[sel.idx].series, $('anim').value);
+  refreshPreview();
+}
+
+function stepTrait(d) {
+  const n = traitList(currentEntry()).length + 1;
+  sel.traitIdx = (sel.traitIdx + d + n) % n;
+  refreshPreview();
+}
+
+async function loadCard(card) {
+  if (card.built || card.loading || card.failed) return;
+  card.loading = true;
+  try {
+    const b = await buildCoq(series[card.entry.series], card.entry.body, null);
+    card.built = b;
+  } catch (e) {
+    card.failed = true;
+    card.built = null;
+    console.warn('Card failed', card.entry, e);
+  } finally {
+    card.loading = false;
+  }
+}
+
+function buildCards() {
+  const grid = $('list');
+  grid.innerHTML = '';
+  const io = new IntersectionObserver(entries => {
+    for (const en of entries) {
+      const card = cards.find(c => c.el === en.target);
+      if (!card) continue;
+      card.visible = en.isIntersecting;
+      if (card.visible) loadCard(card);
+    }
+  }, { root: grid, rootMargin: '150px' });
+
+  cards = ALL.map((entry, i) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'card';
+    el.setAttribute('role', 'listitem');
+    el.setAttribute('aria-label', `${cap(entry.series)} ${entry.body}`);
+    const cv = document.createElement('canvas');
+    cv.width = 150 * DPR; cv.height = 160 * DPR;
+    const c = cv.getContext('2d');
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = entry.body;
+    const ser = document.createElement('div');
+    ser.className = 'series';
+    ser.textContent = cap(entry.series);
+    el.append(cv, name, ser);
+    el.addEventListener('click', () => selectIndex(i));
+    grid.appendChild(el);
+    io.observe(el);
+    return { i, entry, el, canvas: cv, ctx: c, renderer: new spine.SkeletonRenderer(c), built: null, visible: false, loading: false, failed: false };
+  });
+  markCards();
+}
+
+function renderCards(dt) {
+  for (const card of cards) {
+    if (!card.visible || !card.built || !card.built.state) continue;
+    const b = card.built;
+    b.state.update(dt);
+    b.state.apply(b.skeleton);
+    b.skeleton.updateWorldTransform(spine.Physics.update);
+    const c = card.ctx, cw = card.canvas.width, ch = card.canvas.height;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, cw, ch);
+    const s = ch * 0.8 / COQ_H;
+    c.setTransform(s, 0, 0, -s, cw / 2, ch * 0.92);
+    card.renderer.draw(b.skeleton);
+  }
+}
+
+function randomEntryIndex() { return Math.floor(Math.random() * ALL.length); }
+
+// ---------- start ----------
+async function startGame() {
+  if (running) return;
+  const e = currentEntry(), trait = currentTrait();
+  $('start').disabled = true;
+  $('start').textContent = 'Loading…';
+  try {
+    const built = await buildCoq(series[e.series], e.body, trait);
+    const sp = findFree(SPAWN.x, SPAWN.y);
+    player = { x: sp.x, y: sp.y, dir: 1, series: e.series, body: e.body, trait, built, action: '', oneShot: false };
+    camX = player.x; camY = player.y;
+    npcs = makeNpcs();
+    gameRenderer = new spine.SkeletonRenderer(ctx);
+    resize();
+    $('select').classList.add('hidden');
+    canvas.classList.remove('hidden');
+    $('hud').classList.remove('hidden');
+    $('help').classList.remove('hidden');
+    $('credit').classList.remove('hidden');
+    running = true;
+    showToast('Explore. Find a coq and learn its trait.');
+  } catch (err) {
+    $('start').disabled = false;
+    $('start').textContent = 'Start journey';
+    $('select-status').textContent = 'Could not start: ' + err.message;
+  }
+}
+
+// ---------- input ----------
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Shift'].includes(e.key) && running) e.preventDefault();
+  if (running) keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  if (!running && e.key === 'Enter' && !$('start').disabled) startGame();
+});
+window.addEventListener('keyup', e => { keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); });
+window.addEventListener('blur', () => keys.clear());
+
+function touchToVec(e) {
+  const dx = e.clientX - W / 2, dy = e.clientY - H / 2, d = Math.hypot(dx, dy);
+  if (d < 30) return null;
+  return { x: dx / d, y: dy / d };
+}
+canvas.addEventListener('pointerdown', e => { if (running) touchVec = touchToVec(e); });
+canvas.addEventListener('pointermove', e => { if (running && e.buttons) touchVec = touchToVec(e); });
+canvas.addEventListener('pointerup', () => { touchVec = null; });
+canvas.addEventListener('pointercancel', () => { touchVec = null; });
+
+$('body-prev').addEventListener('click', () => selectIndex(sel.idx - 1));
+$('body-next').addEventListener('click', () => selectIndex(sel.idx + 1));
+$('body-rand').addEventListener('click', () => selectIndex(randomEntryIndex()));
+$('trait-prev').addEventListener('click', () => stepTrait(-1));
+$('trait-next').addEventListener('click', () => stepTrait(1));
+$('trait-rand').addEventListener('click', () => {
+  const n = traitList(currentEntry()).length + 1;
+  sel.traitIdx = Math.floor(Math.random() * n);
+  refreshPreview();
+});
+$('anim').addEventListener('change', () => {
+  if (pv.built) pv.built.state.setAnimation(0, $('anim').value, true);
+});
+$('start').addEventListener('click', startGame);
+window.addEventListener('resize', () => { if (running) resize(); });
+
+// ---------- loop ----------
+function frame(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0);
+  last = t;
+  if (running) {
+    update(dt);
+    draw();
+  } else {
+    renderCards(dt);
+    drawViewer(pv, dt);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- boot ----------
+(async function boot() {
+  resize();
+  try {
+    setStatus('Loading every Chikn and Roostr skeleton…');
+    await Promise.all([loadSeries('chikn'), loadSeries('roostr')]);
+    totalTraits = series.chikn.traits.length + series.roostr.traits.length;
+
+    // Interleave both series so the carousel alternates Chikn and Roostr.
+    const cs = series.chikn.bodies, rs = series.roostr.bodies;
+    for (let i = 0; i < Math.max(cs.length, rs.length); i++) {
+      if (cs[i]) ALL.push({ series: 'chikn', body: cs[i] });
+      if (rs[i]) ALL.push({ series: 'roostr', body: rs[i] });
+    }
+
+    pv.canvas = $('pv-canvas');
+    Object.assign(pv, makeViewer(pv.canvas, 300, 300));
+    buildCards();
+    fillAnimations(ALL[0].series, 'Idle');
+    $('start').disabled = true;
+    setStatus(`${ALL.length} characters · ${totalTraits} traits. Pick one to preview it.`);
+    await refreshPreview();
+  } catch (err) {
+    setStatus('Could not reach assets.chikn.farm. Check your connection and reload. (' + err.message + ')');
+  }
+  requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>
