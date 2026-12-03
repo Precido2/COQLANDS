@@ -1,5 +1,8 @@
-// ---------- roaming coqs ----------
+// ---------- roaming coqs: spawning, skeletons, trait collection ----------
 function makeNpcs() {
+  claimedHomes.clear();
+  for (const k in occupants) delete occupants[k];
+
   const cs = series.chikn, rs = series.roostr;
   const pool = [];
   const max = Math.max(cs.bodies.length, rs.bodies.length);
@@ -24,16 +27,19 @@ function makeNpcs() {
       if (!blockedAt(hx, hy, 14)) break;
     }
     list.push({
-      series: entry.series, body: entry.body, trait,
-      hx, hy, x: hx, y: hy, tx: hx, ty: hy, dir: 1,
+      id: 'c' + k, k, series: entry.series, body: entry.body, trait,
+      hx, hy, x: hx, y: hy, dir: 1,
       action: '', oneShot: false, built: null, busy: false, failed: false,
-      collected: false, timer: hash(k + 9) * 3,
+      collected: false, timer: 0,
+      soul: makeSoul(k),
     });
   }
+  for (const a of list) initLife(a);
   return list;
 }
 
 function setAction(a, name, loop) {
+  if (!a.built) return;
   a.action = name;
   a.oneShot = !loop;
   a.built.state.setAnimation(0, name, loop);
@@ -53,38 +59,22 @@ async function ensureBuilt(a) {
   }
 }
 
-function pickAction(a) {
-  const r = Math.random();
-  if (r < 0.45) {
-    a.tx = clamp(a.hx + (Math.random() * 2 - 1) * 200, 60, WORLD - 60);
-    a.ty = clamp(a.hy + (Math.random() * 2 - 1) * 200, 60, WORLD - 60);
-    if (blockedAt(a.tx, a.ty, 10)) { setAction(a, 'Idle', true); a.timer = 1.5; return; }
-    setAction(a, 'Walk', true);
-    a.timer = 3 + Math.random() * 3;
-  } else if (r < 0.7) {
-    setAction(a, 'Idle', true); a.timer = 2 + Math.random() * 2;
-  } else if (r < 0.82) {
-    setAction(a, 'Peck', false); a.timer = 1.5;
-  } else if (r < 0.94) {
-    setAction(a, 'Hop', false); a.timer = 1.5;
-  } else {
-    setAction(a, 'Flap', true); a.timer = 1.5;
-  }
-}
-
 function collect(a) {
   a.collected = true;
   setAction(a, 'Victory', false);
+  bumpFriend(a.id, 1);
   const key = a.series + ':' + a.trait;
   if (found.has(key)) return;
   found.add(key);
+  earn(TRAIT_BOUNTY);
   const name = prettyTrait(a.trait);
   if (a.series === player.series) {
-    showToast(`Found ${name}. Now wearing it.`);
+    showToast(`Found ${name}. Now wearing it. +${TRAIT_BOUNTY} coins`);
     equipTrait(a.trait);
   } else {
-    showToast(`Found ${name} (${cap(a.series)} trait)`);
+    showToast(`Found ${name} (${cap(a.series)} trait). +${TRAIT_BOUNTY} coins`);
   }
+  afterChange();
 }
 
 async function equipTrait(trait) {

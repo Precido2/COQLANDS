@@ -12,14 +12,38 @@
 <canvas id="game" class="hidden"></canvas>
 
 <div id="hud" class="hidden">
-  <div>
+  <div id="hud-left">
     <div id="place"></div>
     <div id="clock"></div>
+    <div id="goal"></div>
+    <div id="parcel"></div>
   </div>
-  <div id="progress"></div>
+  <div id="hud-right">
+    <div id="progress"></div>
+    <div id="wallet"></div>
+  </div>
 </div>
+<button id="prompt" class="hidden" type="button"></button>
+<div id="dialog" class="hidden" role="dialog" aria-live="polite">
+  <div class="dlg-head">
+    <canvas id="dlg-portrait" width="96" height="96"></canvas>
+    <div><div id="dlg-name"></div><div id="dlg-role" class="muted"></div></div>
+  </div>
+  <p id="dlg-text"></p>
+  <div id="dlg-choices"></div>
+</div>
+<div id="panel" class="hidden" role="dialog" aria-label="Your life">
+  <div class="panel-box">
+    <div id="panel-body"></div>
+    <div class="row">
+      <button id="panel-close" type="button">Close</button>
+      <button id="panel-reset" type="button">Start over</button>
+    </div>
+  </div>
+</div>
+<div id="fade"></div>
 <div id="toast"></div>
-<div id="help" class="hidden">WASD or arrows to walk · Shift to run · T to skip time · Walk up to a coq to learn its trait · Touch: hold to steer</div>
+<div id="help" class="hidden">WASD/arrows walk · Shift run · E talk, enter, buy · P your life · T skip time · Touch: hold to steer, tap the prompt</div>
 <div id="credit" class="hidden">Contains assets © Chikn. Used under licence. https://chikn.farm</div>
 
 <div id="select">
@@ -72,6 +96,11 @@
 <script src="js/ambient.js"></script>
 <script src="js/spine.js"></script>
 <script src="js/coqs.js"></script>
+<script src="js/economy.js"></script>
+<script src="js/souls.js"></script>
+<script src="js/npc_ai.js"></script>
+<script src="js/dialogue.js"></script>
+<script src="js/interior.js"></script>
 <script src="js/render.js"></script>
 <script src="js/select.js"></script>
 <script src="js/input.js"></script>

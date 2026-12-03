@@ -1,6 +1,8 @@
 // ---------- day/night, weather, ambient life ----------
 function updateDayNight(dt) {
-  dayTime = (dayTime + dt / DAY_LENGTH) % 1;
+  const nt = dayTime + dt / DAY_LENGTH;
+  if (nt >= 1) newDay();
+  dayTime = nt % 1;
   const L = Math.sin((dayTime - 0.25) * Math.PI * 2);     // +1 at noon, -1 at midnight
   nightLevel = clamp(0.5 - L * 1.1, 0, 1);
   twilight = clamp(1 - Math.abs(L) / 0.35, 0, 1);

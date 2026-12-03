@@ -172,7 +172,7 @@ async function startGame() {
     $('help').classList.remove('hidden');
     $('credit').classList.remove('hidden');
     running = true;
-    showToast('Explore. Find a coq and learn its trait.');
+    showToast(econ.day > 1 ? `Welcome back. It is day ${econ.day}.` : 'Explore. Meet the coqs, find traits, build a fortune.');
   } catch (err) {
     $('start').disabled = false;
     $('start').textContent = 'Start journey';

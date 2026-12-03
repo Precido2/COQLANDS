@@ -5,6 +5,7 @@ function frame(t) {
   if (running) {
     update(dt);
     draw();
+    drawPortrait();
   } else {
     renderCards(dt);
     drawViewer(pv, dt);
@@ -15,6 +16,8 @@ function frame(t) {
 // ---------- boot ----------
 (async function boot() {
   resize();
+  initUI();
+  loadGame();
   try {
     setStatus('Loading every Chikn and Roostr skeleton…');
     await Promise.all([loadSeries('chikn'), loadSeries('roostr')]);

@@ -1,83 +1,76 @@
-// ---------- game update ----------
-let _placeText = '', _clockText = '';
+// ---------- update loop and drawing for the world and interiors ----------
+let _placeText = '', _clockText = '', _walletText = '', _goalText = '', _parcelText = '';
 
-function update(dt) {
-  time += dt;
-  const p = player;
-
+// Reads keyboard or touch into a movement vector. Dialogues and panels freeze movement.
+function readMove() {
   let ix = 0, iy = 0;
   if (keys.has('ArrowLeft') || keys.has('a') || keys.has('A')) ix -= 1;
   if (keys.has('ArrowRight') || keys.has('d') || keys.has('D')) ix += 1;
   if (keys.has('ArrowUp') || keys.has('w') || keys.has('W')) iy -= 1;
   if (keys.has('ArrowDown') || keys.has('s') || keys.has('S')) iy += 1;
   if (touchVec) { ix = touchVec.x; iy = touchVec.y; }
+  if (dlg.open || panelOpen) { ix = 0; iy = 0; }
+  return { ix, iy };
+}
 
-  const len = Math.hypot(ix, iy);
-  const moving = len > 0.05;
-  const run = keys.has('Shift');
+function animatePlayer(dt, moving, run) {
+  const p = player;
+  if (!p.built) return;
+  const want = !moving ? 'Idle' : run ? 'Run_Fast' : 'Walk';
+  if (p.action !== want) setAction(p, want, true);
+  p.built.state.update(dt);
+  p.built.state.apply(p.built.skeleton);
+  p.built.skeleton.updateWorldTransform(spine.Physics.update);
+}
+
+function updateWorld(dt) {
+  const p = player;
+  const { ix, iy } = readMove();
+  const len = Math.hypot(ix, iy), moving = len > 0.05, run = keys.has('Shift');
   const speed = run ? RUN : WALK;
   if (moving) {
     const k = Math.min(1, len) / len * speed * dt;
     moveActor(p, ix * k, iy * k, 10);
     if (Math.abs(ix) > 0.1) p.dir = ix < 0 ? -1 : 1;
   }
-
-  if (p.built) {
-    const want = !moving ? 'Idle' : run ? 'Run_Fast' : 'Walk';
-    if (p.action !== want) setAction(p, want, true);
-    p.built.state.update(dt);
-    p.built.state.apply(p.built.skeleton);
-    p.built.skeleton.updateWorldTransform(spine.Physics.update);
-  }
-
+  animatePlayer(dt, moving, run);
   camX += (p.x - camX) * Math.min(1, dt * 8);
   camY += (p.y - camY) * Math.min(1, dt * 8);
-
-  for (const a of npcs) {
-    const d = dist(a.x, a.y, p.x, p.y);
-    if (!a.built) {
-      if (d < ACT_ON && !a.failed) ensureBuilt(a);
-      continue;
-    }
-    if (d > ACT_OFF && !a.busy) { a.built = null; continue; }
-
-    if (a.action === '') setAction(a, 'Idle', true);
-    const cur = a.built.state.getCurrent(0);
-    if (a.oneShot && (!cur || cur.isComplete())) setAction(a, 'Idle', true);
-
-    if (a.action === 'Walk') {
-      const dx = a.tx - a.x, dy = a.ty - a.y, dd = Math.hypot(dx, dy);
-      if (dd < 6) {
-        setAction(a, 'Idle', true); a.timer = 1.5;
-      } else {
-        const bx = a.x, by = a.y;
-        moveActor(a, dx / dd * NPC_WALK * dt, dy / dd * NPC_WALK * dt, 10);
-        if (Math.abs(dx) > 0.2) a.dir = dx < 0 ? -1 : 1;
-        if (Math.hypot(a.x - bx, a.y - by) < 0.01) { setAction(a, 'Idle', true); a.timer = 1.5; }
-      }
-    }
-    a.timer -= dt;
-    if (a.timer <= 0 && !a.oneShot) pickAction(a);
-
-    if (!a.collected && d < COLLECT_R) collect(a);
-
-    a.built.state.update(dt);
-    a.built.state.apply(a.built.skeleton);
-    a.built.skeleton.updateWorldTransform(spine.Physics.update);
-  }
-
-  const biome = biomeAt(p.x, p.y);
-  updateDayNight(dt);
-  updateWeather(dt, biome);
-
-  const weather = biome.id === 'frost' ? ' · Snowfall' : rainLevel > 0.35 ? ' · Rain' : '';
-  const place = biome.name, clock = timeLabel() + weather;
-  if (place !== _placeText) { $('place').textContent = place; _placeText = place; }
-  if (clock !== _clockText) { $('clock').textContent = clock; _clockText = clock; }
-  $('progress').textContent = `${found.size} / ${totalTraits} traits found`;
+  updateNpcs(dt, p);
 }
 
-// ---------- game draw ----------
+function update(dt) {
+  time += dt;
+  if (inside) updateInterior(dt);
+  else updateWorld(dt);
+  const bx = inside ? inside.returnX : player.x, by = inside ? inside.returnY : player.y;
+  updateDayNight(dt);
+  updateWeather(dt, biomeAt(bx, by));
+  updateInteraction();
+  updateHud();
+}
+
+// ----- HUD -----
+function setText(id, text) {
+  const el = $(id);
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function updateHud() {
+  const biome = biomeAt(player.x, player.y);
+  const place = inside ? inside.title : biome.name;
+  const weather = inside ? '' : biome.id === 'frost' ? ' · Snowfall' : rainLevel > 0.35 ? ' · Rain' : '';
+  setText('place', place);
+  setText('clock', timeLabel() + ' · Day ' + econ.day + weather);
+  setText('progress', `${found.size} / ${totalTraits} traits found`);
+  setText('wallet', `Coins ${fmt(econ.coins)} · Net worth ${fmt(netWorth())}`);
+
+  const obj = currentObjective();
+  setText('goal', obj ? 'Goal: ' + obj.text : 'Goal: all done. Play freely and grow your empire.');
+  setText('parcel', econ.quest ? `Parcel for ${econ.quest.targetName} · ${compassTo(econ.quest.targetId)}` : '');
+}
+
+// ----- world drawing -----
 function drawShadow(x, y) {
   ctx.fillStyle = 'rgba(0,0,0,.2)';
   ctx.beginPath(); ctx.ellipse(x, y, COQ_PX * 0.22, COQ_PX * 0.06, 0, 0, Math.PI * 2); ctx.fill();
@@ -99,6 +92,20 @@ function worldTransform(z) {
 }
 
 function draw() {
+  if (inside) drawInterior();
+  else drawWorld();
+}
+
+function drawInterior() {
+  const sc = Math.min(W / ROOM_W, H / ROOM_H) * 0.94;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#17130f';
+  ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (W - ROOM_W * sc) / 2, DPR * (H - ROOM_H * sc) / 2);
+  drawRoom();
+}
+
+function drawWorld() {
   const z = ZOOM;
   lights.length = 0;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -135,7 +142,7 @@ function draw() {
     if (o) items.push({ y: o.y, k: 1, o });
   }
   for (const a of npcs) {
-    if (a.built && a.x > vx0 && a.x < vx1 && a.y > vy0 && a.y < vy1) items.push({ y: a.y, k: 2, a });
+    if (a.built && !a.hidden && a.x > vx0 && a.x < vx1 && a.y > vy0 && a.y < vy1) items.push({ y: a.y, k: 2, a });
   }
   items.push({ y: player.y, k: 2, a: player });
 
@@ -148,6 +155,9 @@ function draw() {
     } else drawActor(it.a);
   }
 
+  worldTransform(z);
+  drawBubbles();
+  drawEntrances(z);
   drawClouds(time);
   drawAmbient(time);
 
@@ -158,4 +168,24 @@ function draw() {
   drawLights(z);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   drawRain(time);
+}
+
+// Small signs over houses and places you can walk into.
+function drawEntrances(z) {
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const near = [];
+  for (const s of structuresNear(player.x, player.y, 1)) {
+    if (s.kind === 'house' && dist(player.x, player.y, s.x, s.y + 8) < 150) near.push({ s, label: targetLabel({ type: 'house', h: s }) });
+    else if (s.kind === 'lm' && PLACES[s.id] && dist(player.x, player.y, s.x, s.y + 16) < 180) near.push({ s, label: PLACES[s.id].title });
+  }
+  for (const n of near) {
+    const w = ctx.measureText(n.label).width + 16, y = n.s.y - (n.s.kind === 'house' ? n.s.look.wh + n.s.look.rh + 26 : 110);
+    ctx.fillStyle = 'rgba(12,18,26,.72)';
+    bubblePath(n.s.x - w / 2, y - 12, w, 22, 8);
+    ctx.fill();
+    ctx.fillStyle = '#fbf7ee';
+    ctx.fillText(n.label, n.s.x, y + 4);
+  }
+  ctx.textAlign = 'start';
 }

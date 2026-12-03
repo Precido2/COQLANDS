@@ -60,3 +60,53 @@ label { font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-ite
   #list-wrap header { padding: 14px 18px 0; }
   #list { padding: 10px 18px 20px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 }
+
+/* ---------- economy and life HUD ---------- */
+#hud-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+#goal { font: 14px system-ui, sans-serif; color: var(--gold); margin-top: 6px; max-width: 46vw; }
+#parcel { font: 13px system-ui, sans-serif; color: #bfe9f5; max-width: 46vw; }
+#wallet { font: 14px system-ui, sans-serif; opacity: .95; }
+
+#prompt { position: fixed; left: 50%; bottom: 58px; transform: translateX(-50%); z-index: 12;
+  padding: 9px 20px; border-radius: 999px; background: rgba(12,18,26,.82); border: 1px solid var(--gold);
+  color: var(--ink); font: 15px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+#prompt:hover, #prompt:focus-visible { background: rgba(40,52,72,.95); }
+
+/* ---------- dialogue ---------- */
+#dialog { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20;
+  width: min(640px, calc(100vw - 24px)); max-height: 56vh; overflow: auto;
+  background: rgba(14,20,32,.94); border: 1px solid var(--line); border-radius: 16px;
+  padding: 14px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+.dlg-head { display: flex; gap: 12px; align-items: center; }
+#dlg-portrait { width: 96px; height: 96px; border-radius: 12px; background: rgba(255,255,255,.06); flex: none; }
+#dlg-name { font-size: 20px; font-weight: 600; }
+#dlg-role { text-transform: capitalize; }
+#dlg-text { font-size: 17px; line-height: 1.45; margin: 10px 0 12px; }
+#dlg-choices { display: flex; flex-direction: column; gap: 6px; }
+#dlg-choices button { text-align: left; border-radius: 10px; padding: 9px 12px; font-size: 15px; }
+
+/* ---------- portfolio panel ---------- */
+#panel { position: fixed; inset: 0; z-index: 30; background: rgba(5,8,14,.7);
+  display: flex; align-items: center; justify-content: center; padding: 16px; }
+.panel-box { background: #141d30; border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px;
+  width: min(620px, 100%); max-height: 88vh; overflow: auto; }
+.panel-box h2 { margin: 0 0 6px; font-weight: 500; font-size: 26px; }
+.panel-box h3 { margin: 14px 0 4px; font-size: 16px; color: var(--gold); font-weight: 600; }
+.panel-box ul { margin: 0; padding-left: 18px; font: 14px system-ui, sans-serif; line-height: 1.55; }
+.panel-box ul.goals { list-style: none; padding-left: 0; }
+.panel-box li.done { color: #9fe0a4; }
+.panel-box .warn { color: #ffb0a0; }
+.panel-box .row { margin-top: 14px; justify-content: flex-end; }
+
+/* ---------- fade between outside and inside ---------- */
+#fade { position: fixed; inset: 0; z-index: 40; background: #000; opacity: 0; pointer-events: none;
+  transition: opacity .25s ease; }
+#fade.on { opacity: 1; pointer-events: auto; }
+
+@media (max-width: 760px) {
+  #goal, #parcel { max-width: 62vw; font-size: 12px; }
+  #prompt { bottom: 96px; }
+  #dialog { bottom: 8px; max-height: 60vh; }
+  #dlg-portrait { width: 72px; height: 72px; }
+}

@@ -1,9 +1,24 @@
-// ---------- input ----------
+// ---------- keyboard and touch input ----------
 window.addEventListener('keydown', e => {
-  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Shift'].includes(e.key) && running) e.preventDefault();
-  if (running) keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-  if (running && !e.repeat && (e.key === 't' || e.key === 'T')) dayTime = (dayTime + 0.125) % 1;   // skip ahead 3 hours
-  if (!running && e.key === 'Enter' && !$('start').disabled) startGame();
+  const k = e.key;
+  if (!running) {
+    if (k === 'Enter' && !$('start').disabled) startGame();
+    return;
+  }
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Shift'].includes(k)) e.preventDefault();
+
+  if (k === 'Escape') { if (dlg.open) closeDialog(); else if (panelOpen) closePanel(); return; }
+  if (dlg.open) {
+    if (/^[1-9]$/.test(k)) dialogDigit(+k);
+    else if (k === 'e' || k === 'E') closeDialog();
+    return;
+  }
+  if (panelOpen) { if (k === 'p' || k === 'P') closePanel(); return; }
+
+  keys.add(k.length === 1 ? k.toLowerCase() : k);
+  if (!e.repeat && (k === 'e' || k === 'E')) interactNow();
+  if (!e.repeat && (k === 'p' || k === 'P')) togglePanel();
+  if (!e.repeat && (k === 't' || k === 'T')) setClock((dayTime + 0.125) % 1);   // skip ahead 3 hours
 });
 window.addEventListener('keyup', e => { keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); });
 window.addEventListener('blur', () => keys.clear());
@@ -13,8 +28,8 @@ function touchToVec(e) {
   if (d < 30) return null;
   return { x: dx / d, y: dy / d };
 }
-canvas.addEventListener('pointerdown', e => { if (running) touchVec = touchToVec(e); });
-canvas.addEventListener('pointermove', e => { if (running && e.buttons) touchVec = touchToVec(e); });
+canvas.addEventListener('pointerdown', e => { if (running && !inside) touchVec = touchToVec(e); });
+canvas.addEventListener('pointermove', e => { if (running && !inside && e.buttons) touchVec = touchToVec(e); });
 canvas.addEventListener('pointerup', () => { touchVec = null; });
 canvas.addEventListener('pointercancel', () => { touchVec = null; });
 
@@ -33,3 +48,4 @@ $('anim').addEventListener('change', () => {
 });
 $('start').addEventListener('click', startGame);
 window.addEventListener('resize', () => { if (running) resize(); });
+window.addEventListener('beforeunload', () => { if (running) saveGame(); });
