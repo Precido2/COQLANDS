@@ -9,7 +9,7 @@ function readMove() {
   if (keys.has('ArrowUp') || keys.has('w') || keys.has('W')) iy -= 1;
   if (keys.has('ArrowDown') || keys.has('s') || keys.has('S')) iy += 1;
   if (touchVec) { ix = touchVec.x; iy = touchVec.y; }
-  if (dlg.open || panelOpen) { ix = 0; iy = 0; }
+  if (dlg.open || panelOpen || mapOpen) { ix = 0; iy = 0; }
   return { ix, iy };
 }
 
@@ -48,6 +48,7 @@ function update(dt) {
   updateWeather(dt, biomeAt(bx, by));
   updateInteraction();
   updateHud();
+  updateCompass();
 }
 
 // ----- HUD -----
@@ -120,6 +121,7 @@ function drawWorld() {
 
   // ground
   for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) drawTile(tileInfo(gx, gy), time);
+  drawRoads(vx0, vx1, vy0, vy1);
 
   // structures in view; flat landmark layers go straight onto the ground
   const structs = [];
@@ -157,6 +159,7 @@ function drawWorld() {
 
   worldTransform(z);
   drawBubbles();
+  drawWaypoint(time);
   drawEntrances(z);
   drawClouds(time);
   drawAmbient(time);
@@ -180,7 +183,8 @@ function drawEntrances(z) {
     else if (s.kind === 'lm' && PLACES[s.id] && dist(player.x, player.y, s.x, s.y + 16) < 180) near.push({ s, label: PLACES[s.id].title });
   }
   for (const n of near) {
-    const w = ctx.measureText(n.label).width + 16, y = n.s.y - (n.s.kind === 'house' ? n.s.look.wh + n.s.look.rh + 26 : 110);
+    const w = ctx.measureText(n.label).width + 16;
+    const y = n.s.y - (n.s.kind === 'house' ? n.s.look.wh + n.s.look.rh + 26 : INSTITUTIONS[n.s.id] ? 200 : 110);
     ctx.fillStyle = 'rgba(12,18,26,.72)';
     bubblePath(n.s.x - w / 2, y - 12, w, 22, 8);
     ctx.fill();

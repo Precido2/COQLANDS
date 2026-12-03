@@ -21,6 +21,12 @@
   <div id="hud-right">
     <div id="progress"></div>
     <div id="wallet"></div>
+    <button id="map-btn" type="button">Map · M</button>
+    <div id="compass" class="hidden">
+      <div id="compass-arrow" aria-hidden="true">▲</div>
+      <div id="compass-label"></div>
+      <button id="compass-clear" type="button" aria-label="Clear pin">×</button>
+    </div>
   </div>
 </div>
 <button id="prompt" class="hidden" type="button"></button>
@@ -42,6 +48,24 @@
   </div>
 </div>
 <div id="fade"></div>
+<div id="mapview" class="hidden" role="dialog" aria-label="Map">
+  <div class="map-box">
+    <div class="map-head"><h2>The valley</h2><button id="map-close" type="button">Close · M</button></div>
+    <div class="map-body">
+      <canvas id="map-canvas" width="560" height="560"></canvas>
+      <div id="map-side">
+        <p class="muted">Click the map to drop a pin. A pinned place gets an arrow in the top right that points the way.</p>
+        <div class="legend">
+          <span><i class="sw sw-own"></i>Your homes</span>
+          <span><i class="sw sw-sale"></i>For sale</span>
+          <span><i class="sw sw-npc"></i>Lived in</span>
+          <span><i class="sw sw-inst"></i>Institutions</span>
+        </div>
+        <div id="map-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="toast"></div>
 <div id="help" class="hidden">WASD/arrows walk · Shift run · E talk, enter, buy · P your life · T skip time · Touch: hold to steer, tap the prompt</div>
 <div id="credit" class="hidden">Contains assets © Chikn. Used under licence. https://chikn.farm</div>
@@ -93,6 +117,7 @@
 <script src="js/props_objects.js"></script>
 <script src="js/structures.js"></script>
 <script src="js/landmarks.js"></script>
+<script src="js/town.js"></script>
 <script src="js/ambient.js"></script>
 <script src="js/spine.js"></script>
 <script src="js/coqs.js"></script>
@@ -100,6 +125,9 @@
 <script src="js/souls.js"></script>
 <script src="js/npc_ai.js"></script>
 <script src="js/dialogue.js"></script>
+<script src="js/government.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/map.js"></script>
 <script src="js/interior.js"></script>
 <script src="js/render.js"></script>
 <script src="js/select.js"></script>

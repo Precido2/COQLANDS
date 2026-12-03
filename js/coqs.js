@@ -1,5 +1,6 @@
 // ---------- roaming coqs: spawning, skeletons, trait collection ----------
 function makeNpcs() {
+  ensureTown();
   claimedHomes.clear();
   for (const k in occupants) delete occupants[k];
 
@@ -62,6 +63,7 @@ async function ensureBuilt(a) {
 function collect(a) {
   a.collected = true;
   setAction(a, 'Victory', false);
+  if (friendOf(a.id) === 0) a.op = Math.max(-1, a.op - 0.3);   // a stranger took something: word spreads
   bumpFriend(a.id, 1);
   const key = a.series + ':' + a.trait;
   if (found.has(key)) return;

@@ -7,6 +7,8 @@ window.addEventListener('keydown', e => {
   }
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Shift'].includes(k)) e.preventDefault();
 
+  if (mapOpen) { if (k === 'm' || k === 'M' || k === 'Escape') closeMap(); return; }
+  if ((k === 'm' || k === 'M') && !e.repeat && !dlg.open && !panelOpen) { openMap(); return; }
   if (k === 'Escape') { if (dlg.open) closeDialog(); else if (panelOpen) closePanel(); return; }
   if (dlg.open) {
     if (/^[1-9]$/.test(k)) dialogDigit(+k);

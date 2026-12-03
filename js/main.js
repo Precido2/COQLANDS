@@ -6,6 +6,7 @@ function frame(t) {
     update(dt);
     draw();
     drawPortrait();
+    if (mapOpen) drawMap();
   } else {
     renderCards(dt);
     drawViewer(pv, dt);
@@ -17,6 +18,7 @@ function frame(t) {
 (async function boot() {
   resize();
   initUI();
+  initMap();
   loadGame();
   try {
     setStatus('Loading every Chikn and Roostr skeleton…');

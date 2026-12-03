@@ -3,7 +3,7 @@ const FIRST_NAMES = ['Bram', 'Pip', 'Olu', 'Mira', 'Tobi', 'Nell', 'Kofi', 'Sabl
   'Dayo', 'Ife', 'Kemi', 'Zuri', 'Otto', 'Brog', 'Lio', 'Hana', 'Teo', 'Mabel', 'Ravi', 'Sol', 'Iris', 'Dune', 'Yaw',
   'Mochi', 'Clem', 'Pepper', 'Juno', 'Remy', 'Ezra', 'Nuru', 'Tessa', 'Gus', 'Lark', 'Biko', 'Ines', 'Quill'];
 const SURNAMES = ['of Dew', 'Ashgrove', 'Lark', 'Tallwind', 'Brook', 'Coalfeather', 'Moss', 'Ember', 'Sunny', 'Glim', 'Pebblecap', 'Hollow'];
-const JOBS = ['farmer', 'baker', 'banker', 'merchant', 'guard', 'gardener', 'fisher', 'scholar', 'trader', 'builder'];
+const JOBS = ['farmer', 'baker', 'banker', 'merchant', 'guard', 'gardener', 'fisher', 'scholar', 'trader', 'builder', 'clerk', 'courier', 'nurse'];
 const PERSONAS = ['kind', 'greedy', 'grumpy', 'shy', 'cheerful', 'curious', 'proud', 'honest', 'anxious', 'adventurous'];
 const LIKES = ['sunsets', 'berries', 'gossip', 'money', 'music', 'rain', 'quiet', 'sweets'];
 const DREAMS = {
@@ -17,9 +17,16 @@ const DREAMS = {
   scholar: 'write down every trait in the valley',
   trader: 'buy the whole of Salt Flats',
   builder: 'build a windmill taller than the lighthouse',
+  clerk: 'run the town hall one day',
+  courier: 'deliver a parcel to every coq in the valley',
+  nurse: 'open a clinic by the lake',
+  mayor: 'keep every street tidy and every coq happy',
 };
 // Which place a worker walks to during the day (see npc_ai.js).
-const WORKPLACE = { banker: 'barn', merchant: 'marketstall', trader: 'marketstall' };
+const WORKPLACE = { banker: 'townbank', merchant: 'market', trader: 'market', clerk: 'townhall', courier: 'post',
+  nurse: 'clinic', guard: 'police', scholar: 'library', gardener: 'park' };
+const JOB_WAGE = { banker: 30, merchant: 22, trader: 24, clerk: 20, courier: 18, nurse: 22, guard: 16, scholar: 18,
+  farmer: 14, baker: 16, gardener: 12, fisher: 14, builder: 20, mayor: 40 };
 
 const JOB_LINES = {
   farmer: ['The harvest is looking good this year.', 'Mind the furrows, they are sneaky.'],
@@ -32,6 +39,10 @@ const JOB_LINES = {
   scholar: ['I am writing down every trait I hear of.', 'Old books say a rare trait lives near the cliffs.'],
   trader: ['Buy low, sell high, that is the whole secret.', 'The Glow Shares are restless today.'],
   builder: ['I am always building something new.', 'Need a wall? I can have one up by dinner.'],
+  clerk: ['Stamp, stamp, stamp. Next, please.', 'The forms never end.'],
+  courier: ['Parcels! Who ordered parcels?', 'Shortest route? I know them all.'],
+  nurse: ['Drink water and get some rest, friend.', 'A bandage fixes almost anything.'],
+  mayor: ['Good tax policy keeps this town humming.', 'Welcome to the town hall.'],
 };
 const HOME_LINES = ['Dinner smells good tonight.', 'Time to put my feet up.', 'Another long day is done.'];
 const CHAT_LINES = ['Lovely weather for a walk.', 'Have you seen the sunset yet?', 'My feet are tired.',
@@ -104,10 +115,19 @@ function makeSoul(k) {
   };
 }
 
-// Staff inside the Market and the Bank.
+// Staff inside each institution.
+const KEEPERS = {
+  shop:     { first: 'Mabel', name: 'Mabel Moss', job: 'merchant', personas: ['honest', 'cheerful'], like: 'sweets', age: 36, reliability: 0.95 },
+  bank:     { first: 'Ola', name: 'Ola Lark', job: 'banker', personas: ['honest', 'proud'], like: 'money', age: 41, reliability: 0.98 },
+  townhall: { first: 'Brogan', name: 'Brogan Oak', job: 'mayor', personas: ['proud', 'kind'], like: 'quiet', age: 58, reliability: 0.9 },
+  library:  { first: 'Nell', name: 'Nell Ash', job: 'scholar', personas: ['curious', 'shy'], like: 'quiet', age: 44, reliability: 0.9 },
+  post:     { first: 'Tobi', name: 'Tobi Quill', job: 'courier', personas: ['cheerful', 'adventurous'], like: 'gossip', age: 29, reliability: 0.9 },
+  clinic:   { first: 'Dayo', name: 'Dayo Brook', job: 'nurse', personas: ['kind', 'honest'], like: 'quiet', age: 33, reliability: 0.95 },
+  police:   { first: 'Rook', name: 'Sgt Rook Tallwind', job: 'guard', personas: ['honest', 'grumpy'], like: 'music', age: 47, reliability: 0.92 },
+};
 function keeperSoul(kind) {
-  if (kind === 'bank') return { first: 'Ola', name: 'Ola Lark', job: 'banker', personas: ['honest', 'proud'], dream: DREAMS.banker, like: 'money', age: 41, reliability: 0.98 };
-  return { first: 'Mabel', name: 'Mabel Moss', job: 'merchant', personas: ['honest', 'cheerful'], dream: DREAMS.merchant, like: 'sweets', age: 36, reliability: 0.95 };
+  const k = KEEPERS[kind] || KEEPERS.shop;
+  return { ...k, dream: DREAMS[k.job] };
 }
 
 function greetingFor(a, friend) {
@@ -126,3 +146,12 @@ function gossipText(a) {
   const weather = rainLevel > 0.35 ? 'It has been raining, so the berries should be sweet.' : 'The weather has been lovely.';
   return `Have you heard? ${o.soul.name} is a ${o.soul.job} who wants to ${o.soul.dream}, and they ${GOSSIP[o.soul.personas[0]]}. ${weather}`;
 }
+
+// What a coq says when it starts a new activity (shown as a speech bubble).
+const GOAL_LINES = {
+  work: ['Back to it.', 'Time to earn my keep.'],
+  eat: ['I am getting hungry.', 'Lunch time, I think.'],
+  rest: ['I need a little rest.', 'My eyes are heavy.'],
+  social: ['Anyone up for a chat?', 'Let us catch up!'],
+  stroll: ['Just taking a walk.', 'Such a pretty day.'],
+};

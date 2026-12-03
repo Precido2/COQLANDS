@@ -53,6 +53,7 @@ function makeObject(gx, gy) {
   const y = ti.water ? ti.cy + (hash(gx * 17 + gy * 29 + 6) - 0.5) * 20
                      : gy * TILE + TILE - 4 + (hash(gx * 17 + gy * 29 + 6) - 0.5) * 8;
   if (!ti.water && isWater(x, y)) return null;
+  if (onRoad(x, y)) return null;
   if (d.solid > 0 && dist(x, y, SPAWN.x, SPAWN.y) < SPAWN_CLEAR + 40) return null;
   if (nearStructure(x, y, 14)) return null;
   return { x, y, id, def: d, s, v: hash(gx * 9 + gy * 5 + 2), b, r: d.solid * s };

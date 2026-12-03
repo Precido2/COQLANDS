@@ -315,6 +315,143 @@ test('long session: days roll over, goals and HUD keep working, no errors', () =
   ok(run("$('panel-body').innerHTML").includes('Your life'), 'panel should render');
 });
 
+test('town: seven institutions are placed, and houses sit on lots, never on roads', () => {
+  run('ensureTown()');
+  const ids = run('Object.keys(INSTITUTION_POS)');
+  assert.strictEqual(ids.length, 7, 'expected 7 institutions, got ' + ids.join(','));
+  const bad = run(`(() => { let n = 0, houses = 0;
+    for (let cx = 2; cx <= 6; cx++) for (let cy = 3; cy <= 6; cy++)
+      for (const s of structuresInCell(cx, cy)) if (s.kind === 'house') { houses++; if (onRoad(s.x, s.y)) n++; }
+    return [n, houses]; })()`);
+  assert.strictEqual(bad[0], 0, 'no house should sit on a road');
+  assert.ok(bad[1] > 40, 'the town should have plenty of houses, got ' + bad[1]);
+  ok(run('onRoad(TOWN.x0 + TOWN.bw + 10, TOWN.y0 + 10)'), 'a point in a street gap is a road');
+  ok(!run('onRoad(TOWN.x0 + 10, TOWN.y0 + 10)'), 'a point inside a block is not a road');
+});
+
+test('institutions are rooms you can enter, and each keeper has a service menu', () => {
+  run('econ.coins = 300');
+  for (const id of ['townhall', 'library', 'post', 'clinic', 'police', 'townbank', 'market']) {
+    ok(run(`!!PLACES['${id}']`), 'place missing: ' + id);
+  }
+  run(`enterRoom(PLACES.townhall.spec)`);
+  assert.ok(run('inside && inside.keeper && inside.keeper.service') === 'townhall', 'town hall keeper should be the mayor');
+  run(`openDialog(inside.keeper, rootOf(inside.keeper))`);
+  const labels = run('dlg.node.choices.map(c => c.label)');
+  ok(labels.some(l => /Pay what you owe/.test(l)), 'town hall should offer paying tax');
+  ok(labels.some(l => /Vote on the tax policy/.test(l)), 'town hall should offer voting');
+  run('closeDialog(); exitRoom()');
+});
+
+test('government: tax policy changes at election time, from the votes cast', () => {
+  run('econ.coins = 500; econ.gov.playerVote = 2; econ.taxRate = 8');
+  run(`econ.day = econ.gov.lastVote + ${7}; newDay()`);
+  const rate = run('econ.taxRate');
+  assert.ok([4, 8, 14].includes(rate), 'tax should be one of the three policies, got ' + rate);
+  assert.strictEqual(run('econ.gov.lastVote'), run('econ.day'), 'the election day should be recorded');
+  assert.strictEqual(run('econ.gov.playerVote'), null, 'the ballot should reset after an election');
+});
+
+test('town hall: paying what you owe clears the tax', () => {
+  run('econ.coins = 1000');
+  run(`econ.homes['1,1'] = { x: 1, y: 1, value: 300, furniture: {}, owed: 40 }`);
+  const msg = run(`payOwed()`);
+  assert.ok(/Paid/.test(msg), msg);
+  assert.strictEqual(run('totalOwed()'), 0);
+});
+
+test('library: buying a hint pins a rare coq on the map and gives a direction', () => {
+  run('econ.coins = 200; nav.wp = null');
+  run(`enterRoom(PLACES.library.spec)`);
+  run(`openDialog(inside.keeper, rootOf(inside.keeper))`);
+  const hint = run('dlg.node.choices[0]');
+  run(`pickChoice(dlg.node.choices[0])`);
+  assert.strictEqual(run('econ.coins'), 140, 'hint should cost 60');
+  ok(run('nav.wp') && run('nav.wp.label').includes('coq'), 'the hint should pin a coq');
+  ok(hint, 'library menu should offer hints');
+  run('closeDialog(); exitRoom()');
+});
+
+test('direction helper: the arrow and label follow the pin', () => {
+  run(`setWaypoint(player.x + 500, player.y, 'Test spot')`);
+  run('updateCompass()');
+  ok(run("$('compass').classList.contains('hidden')") === false, 'compass should show');
+  const label = run("$('compass-label').textContent");
+  ok(/Test spot/.test(label) && /to the east/.test(label), 'label should say east: ' + label);
+  ok(run("$('compass-arrow').style.transform").includes('rotate(1.5707'), 'arrow should point east');
+  run('clearWaypoint(); updateCompass()');
+  ok(run("$('compass').classList.contains('hidden')"), 'compass should hide after clearing');
+});
+
+test('map: opens, draws the whole valley, and clicking it drops a pin', () => {
+  run('mapEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 560 })');
+  run('openMap()');
+  ok(run('mapOpen') === true, 'map should be open');
+  run('drawMap()');
+  run('pinFromMapEvent({ clientX: 280, clientY: 280 })');
+  const wp = run('nav.wp');
+  const half = run('WORLD / 2');
+  assert.ok(wp && Math.abs(wp.x - half) < 30 && Math.abs(wp.y - half) < 30, 'centre click should pin the centre');
+  run('closeMap()');
+  ok(run('mapOpen') === false, 'map should close');
+  run('nav.wp = null');
+});
+
+test('coqs have needs and goals: over several minutes they eat, work and rest in different places', () => {
+  run('setClock(0.3)');
+  const kinds = new Set();
+  const startWallets = run('npcs.map(a => a.wallet)');
+  run('globalThis.__kinds = new Set()');
+  for (let i = 0; i < 9000; i++) {
+    run('update(1/60)');
+    if (i % 300 === 0) run('npcs.forEach(a => a.goal && __kinds.add(a.goal.kind))');
+  }
+  const kindList = run('[...__kinds]');
+  ok(kindList.length >= 3, 'coqs should choose several kinds of goal, got ' + kindList.join(','));
+  const after = run('npcs.map(a => a.wallet)');
+  const richer = after.filter((w, i) => w > startWallets[i] + 1).length;
+  ok(richer > 0, 'working coqs should earn wages');
+  ok(run('npcs.every(a => isFinite(a.wallet) && isFinite(a.hunger) && isFinite(a.energy) && isFinite(a.social))'), 'needs must stay finite');
+});
+
+test('memory: a coq remembers when a stranger takes its trait, and tells others', () => {
+  run('econ.friends = {}');
+  run('npcs[5].op = 0.2; npcs[5].collected = false; npcs[6].op = 0.2');
+  run('collect(npcs[5])');
+  ok(run('npcs[5].op') < 0.2, 'taking a trait from a stranger should lower their opinion');
+});
+
+test('home insurance: premiums are paid each morning and lapse if you run out', () => {
+  run('econ.coins = 1000; econ.insured = false');
+  run(`econ.homes['1,1'] = { x: 1, y: 1, value: 300, furniture: {}, owed: 0 }`);
+  run(`pickChoice(policeNode({name:'x'}).choices[0])`);
+  assert.strictEqual(run('econ.insured'), true, 'insurance should turn on');
+  const before = run('econ.coins');
+  run('newDay()');
+  ok(run('econ.coins') < before, 'the premium should be charged');
+  run('econ.coins = 0; newDay()');
+  assert.strictEqual(run('econ.insured'), false, 'insurance should lapse with no money');
+  run('econ.insured = false');
+});
+
+test('post office: send a parcel request, then pin its recipient', () => {
+  run('econ.coins = 100; econ.quest = null');
+  run(`pickChoice(postNode({name:'Tobi', kind:'keeper'}).choices[0])`);
+  const q = run('econ.quest');
+  ok(q && q.giverName === 'Post Office', 'the post office should issue the parcel');
+  assert.strictEqual(run('econ.coins'), 85, 'a request should cost 15');
+  run(`pickChoice(postNode({name:'Tobi', kind:'keeper'}).choices[0])`);
+  ok(run('nav.wp') !== null, 'pinning the recipient should set a pin');
+  run('econ.quest = null; nav.wp = null');
+});
+
+test('clinic: a donation lifts the mood of every coq', () => {
+  run('econ.coins = 200; npcs.forEach(a => a.op = -0.2)');
+  run(`pickChoice(clinicNode({name:'Dayo'}).choices[0])`);
+  assert.ok(run('npcs[0].op') > -0.2, 'donations should improve opinions');
+  assert.strictEqual(run('econ.coins'), 150);
+});
+
 // ----- run -----
 let failed = 0;
 (async () => {

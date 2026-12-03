@@ -45,6 +45,7 @@ const NO_STRUCTS = [];
 const cellCache = new Map();
 function structuresInCell(cx, cy) {
   if (cx < 0 || cy < 0 || cx >= NCELL || cy >= NCELL) return NO_STRUCTS;
+  if (cx >= TOWN_CELLS.x0 && cx <= TOWN_CELLS.x1 && cy >= TOWN_CELLS.y0 && cy <= TOWN_CELLS.y1) return townCellList(cx, cy);
   const key = cx * 100 + cy;
   if (cellCache.has(key)) return cellCache.get(key);
   const list = [];

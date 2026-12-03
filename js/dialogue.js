@@ -124,7 +124,7 @@ function replyNode(text, back) {
 
 function rootOf(who) {
   if (who.kind === 'npc') return npcRoot(who);
-  if (who.kind === 'keeper') return who.service === 'shop' ? shopNode(who) : bankNode(who);
+  if (who.kind === 'keeper') return SERVICE_ROOT[who.service](who);
   return houseRoot(who.house);
 }
 
@@ -153,11 +153,17 @@ function npcRoot(a) {
   if (s.job === 'banker') choices.push({ label: 'I want to invest', next: () => bankNode(a) });
   if (s.job === 'merchant' || s.job === 'trader') choices.push({ label: 'Show me your shop', next: () => shopNode(a) });
   choices.push({ label: 'Goodbye', close: true });
-  return { text: `${a.name} looks up. "${oneOf(HELLO[s.personas[0]])}"`, choices };
+  let line = `${a.name} looks up. "${oneOf(HELLO[s.personas[0]])}"`;
+  if (a.op > 0.5) line += ' They seem glad to see you.';
+  else if (a.op < -0.3) line += ' They eye you warily.';
+  if (a.hunger > 0.7) line += ` (${a.name} looks famished.)`;
+  if (a.energy < 0.25) line += ` (${a.name} yawns.)`;
+  return { text: line, choices };
 }
 
 function greet(a) {
   if (econ.greeted[a.id] !== econ.day) { econ.greeted[a.id] = econ.day; bumpFriend(a.id, 0.5); }
+  a.op = Math.min(1, a.op + 0.1);
   return replyNode(greetingFor(a, friendOf(a.id)), () => npcRoot(a));
 }
 
@@ -171,18 +177,21 @@ function marketTip(a) {
   return replyNode(`${a.name}: "Between us, ${ASSETS[id].name} should ${say} tomorrow. Don't tell anyone."`, () => npcRoot(a));
 }
 
-function offerQuest(a) {
+// Asks someone (a coq, or the post office) to hand you a parcel to deliver.
+function offerQuest(giver, back) {
+  back = back || (() => npcRoot(giver));
+  if (econ.quest) return replyNode(`${giver.name}: "You're already carrying a parcel, friend."`, back);
   let target = null;
   for (let tries = 0; tries < 20 && !target; tries++) {
     const o = oneOf(npcs);
-    if (o !== a) target = o;
+    if (o.id !== giver.id) target = o;
   }
-  if (!target) return replyNode(`${a.name}: "Nothing for you right now."`, () => npcRoot(a));
+  if (!target) return replyNode(`${giver.name}: "Nothing for you right now."`, back);
   const reward = 80 + Math.floor(Math.random() * 5) * 15;
-  econ.quest = { giverId: a.id, giverName: a.name, targetId: target.id, targetName: target.name, reward, day: econ.day };
-  logEvent(`Parcel from ${a.name} for ${target.name} (${reward} coins).`);
+  econ.quest = { giverId: giver.id, giverName: giver.name, targetId: target.id, targetName: target.name, reward, day: econ.day };
+  logEvent(`Parcel from ${giver.name} for ${target.name} (${reward} coins).`);
   saveGame();
-  return replyNode(`${a.name}: "Take this to ${target.name}. I'll pay you ${reward} coins when they sign for it."`, () => npcRoot(a));
+  return replyNode(`${giver.name}: "Take this to ${target.name}. Payment of ${reward} coins when they sign for it."`, back);
 }
 
 function deliverQuest(a) {
@@ -190,6 +199,7 @@ function deliverQuest(a) {
   if (!q || q.targetId !== a.id) return replyNode(`${a.name}: "I don't think that parcel is for me."`, () => npcRoot(a));
   earn(q.reward);
   bumpFriend(a.id, 2);
+  a.op = Math.min(1, a.op + 0.3);
   bumpFriend(q.giverId, 1);
   announce(`Parcel delivered to ${a.name}: +${fmt(q.reward)} coins.`);
   econ.quest = null;

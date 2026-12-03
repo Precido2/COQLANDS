@@ -110,3 +110,28 @@ label { font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-ite
   #dialog { bottom: 8px; max-height: 60vh; }
   #dlg-portrait { width: 72px; height: 72px; }
 }
+
+/* ---------- compass (direction helper) ---------- */
+#map-btn { margin-top: 6px; pointer-events: auto; font-size: 13px; padding: 5px 12px; }
+#compass { pointer-events: auto; display: flex; align-items: center; gap: 8px; margin-top: 6px;
+  background: rgba(12,18,26,.72); border: 1px solid var(--gold); border-radius: 12px; padding: 6px 10px; max-width: 46vw; }
+#compass-arrow { font-size: 22px; line-height: 1; color: var(--gold); transition: transform .15s linear; width: 24px; text-align: center; flex: none; }
+#compass-label { font: 13px system-ui, sans-serif; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#compass-clear { padding: 0 8px; font-size: 16px; line-height: 20px; flex: none; }
+
+/* ---------- map ---------- */
+#mapview { position: fixed; inset: 0; z-index: 35; background: rgba(5,8,14,.82); display: flex;
+  align-items: center; justify-content: center; padding: 12px; }
+.map-box { background: #141d30; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px;
+  width: min(900px, 100%); max-height: 94vh; overflow: auto; }
+.map-head { display: flex; justify-content: space-between; align-items: center; }
+.map-head h2 { margin: 0; font-weight: 500; font-size: 24px; }
+.map-body { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; align-items: flex-start; }
+#map-canvas { width: min(560px, 62vw); height: auto; aspect-ratio: 1 / 1; border-radius: 12px; cursor: crosshair;
+  background: #0b1420; border: 1px solid var(--line); }
+#map-side { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 8px; }
+#map-list { display: flex; flex-direction: column; gap: 6px; }
+#map-list button { text-align: left; font-size: 14px; padding: 7px 12px; border-radius: 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; font: 13px system-ui, sans-serif; color: var(--muted); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.sw-own { background: #ffd76a; } .sw-sale { background: #ffffff; } .sw-npc { background: #9aa3ad; } .sw-inst { background: #2e4a70; }

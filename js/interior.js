@@ -30,6 +30,13 @@ const FLAVOR = {
   painting: 'A sunset over the hills. You feel a little richer just looking at it.',
 };
 
+// Every institution is also a room you can walk into, with its keeper behind a counter.
+for (const id in INSTITUTIONS) {
+  const I = INSTITUTIONS[id];
+  PLACES[id] = { title: I.title, spec: { kind: I.keeper, title: I.title, wall: '#eee3c8', floor: '#c9a06a', keeper: I.keeper, civic: true } };
+}
+for (const id in PLACES) PLACES[id].spec.counter = !!PLACES[id].spec.keeper;
+
 let inside = null;          // the room the player is in, or null in the world
 let insideTarget = null;    // what the player can act on inside a room
 let fading = false;
@@ -157,7 +164,7 @@ function sleepUntilMorning() {
 // ----- movement inside -----
 function roomBlockers() {
   const r = inside, list = [];
-  if (r.kind === 'shop' || r.kind === 'bank') list.push({ x: 110, y: 196, w: 340, h: 44 });
+  if (r.counter) list.push({ x: 110, y: 196, w: 340, h: 44 });
   if (r.kind === 'home') {
     list.push(HOME_SLOTS.desk);
     const home = r.owned ? econ.homes[r.key] : null;
@@ -296,6 +303,7 @@ function drawRoom() {
 
   if (r.kind === 'shop') drawShopWall();
   else if (r.kind === 'bank') drawBankWall();
+  else if (r.civic) drawCivicWall(r);
   else drawHomeWall(r);
 
   const home = r.kind === 'home' && r.owned ? econ.homes[r.key] : null;
@@ -314,7 +322,7 @@ function drawRoom() {
       }
     }
   }
-  if (r.kind === 'shop' || r.kind === 'bank') {
+  if (r.counter) {
     things.push({ y: 240, draw: () => { c.fillStyle = '#8b5a3c'; c.fillRect(110, 196, 340, 44); c.fillStyle = '#c99d66'; c.fillRect(110, 196, 340, 6); } });
   }
   if (r.keeper) things.push({ y: r.keeper.y, draw: () => drawInsideActor(r.keeper) });
@@ -327,4 +335,14 @@ function drawRoom() {
   c.fillStyle = '#ffd76a'; c.font = '12px system-ui, sans-serif'; c.textAlign = 'center';
   c.fillText('EXIT', DOOR.x, ROOM_H - 8);
   c.textAlign = 'start';
+}
+
+function drawCivicWall(r) {
+  const c = ctx;
+  c.fillStyle = '#2b2b2b'; c.font = 'bold 22px Georgia, serif'; c.textAlign = 'center';
+  c.fillText(r.title.toUpperCase(), ROOM_W / 2, 40);
+  c.textAlign = 'start';
+  c.fillStyle = 'rgba(0,0,0,.12)';
+  for (let i = 0; i < 5; i++) c.fillRect(60 + i * 100, 56, 60, 34);      // framed notices
+  c.fillStyle = '#c4453c'; c.fillRect(ROOM_W - 60, 60, 18, 18);           // a red badge
 }

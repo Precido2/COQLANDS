@@ -2,11 +2,11 @@
 const SAVE_KEY = 'coqlands.save.v2';
 const START_COINS = 200;
 const TRAIT_BOUNTY = 30;     // paid the first time you find each trait
-const TAX_PER_HOUSE = 8;     // owed every morning for each house you own
 const DEBT_LIMIT = 30;       // unpaid tax above this and the bank takes the house back
 const RESALE = 0.8;          // selling a house returns this share of its worth
 const FURN_RESALE = 0.6;     // selling furniture returns this share of its price
 const QUEST_TTL = 3;         // days before an undelivered parcel expires
+const ELECTION_EVERY = 7;    // days between tax-policy elections
 
 const FURNITURE = {
   bed:      { name: 'Feather bed',     price: 60 },
@@ -51,6 +51,8 @@ function freshEcon() {
   for (const id of ASSET_IDS) { prices[id] = ASSETS[id].price; holdings[id] = 0; pending[id] = 0; }
   return {
     coins: START_COINS, day: 1,
+    taxRate: 8, treasury: 0, insured: false,      // tax owed per house each morning; town funds; home insurance
+    gov: { lastVote: 1, playerVote: null },
     homes: {},                       // houseKey -> { x, y, value, furniture: {id: true}, owed }
     holdings, prices, prevPrices: { ...prices }, pending,
     loans: [], nextLoanId: 1, totalInvested: 0,
@@ -199,15 +201,25 @@ function newDay() {
 
   for (const key of Object.keys(econ.homes)) {
     const home = econ.homes[key];
-    home.owed += TAX_PER_HOUSE;
+    home.owed += econ.taxRate;
     const paid = Math.min(econ.coins, home.owed);
     econ.coins -= paid;
+    econ.treasury += paid;
     home.owed -= paid;
-    if (home.owed > DEBT_LIMIT) {
+    if (home.owed > DEBT_LIMIT && !econ.insured) {
       delete econ.homes[key];
       announce(`A house was taken back over unpaid tax (${fmt(home.owed)} owed).`);
     } else if (home.owed > 0) {
       logEvent(`Tax still owed on a house: ${fmt(home.owed)} coins.`);
+    }
+  }
+
+  if (econ.insured) {
+    const cost = 10 * houseCount();
+    if (cost > 0) {
+      const p = Math.min(econ.coins, cost);
+      econ.coins -= p; econ.treasury += p;
+      if (p < cost) { econ.insured = false; announce('Home insurance lapsed: you could not pay the premium.'); }
     }
   }
 
@@ -222,6 +234,8 @@ function newDay() {
       bumpFriend(loan.npcId, 1);
     }
   }
+
+  if (econ.day - econ.gov.lastVote >= ELECTION_EVERY) holdElection();
 
   if (econ.quest && econ.day - econ.quest.day >= QUEST_TTL) {
     logEvent(`The parcel for ${econ.quest.targetName} expired.`);
